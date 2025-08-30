@@ -1,0 +1,277 @@
+
+Build “Telestation” — Real-Time Sales Leaderboard (MERN + Socket.IO)
+Goal: Create a production-ready, real-time sales leaderboard called Telestation. It runs on a TV screen with no scrolling. Dashboards require login; the TV view is public. Roles: Admin, Team Leader (TL), Agent.
+
+Tech + Standards
+Stack: MERN (MongoDB, Express, React (JSX), Node.js), Socket.IO for realtime updates.
+
+UI: React + Tailwind CSS for layout + MUI for forms, tables, and dialogs.
+
+Auth: JWT in HttpOnly cookies; RBAC for Admin/TL/Agent (TV route is public).
+
+DB: MongoDB (Mongoose).
+
+Architecture: MVC backend; modular React frontend with Redux Toolkit (RTK Query or axios).
+
+Quality: ESLint + Prettier; .editorconfig; .env-driven config.
+
+Fixed Rules & Assumptions
+TV access: /tv is public (no login).
+
+Points model: TL manually enters points when updating activations.
+
+Teams: Max 4 teams (often 3). All fit on one screen—no rotation or scroll.
+
+Team card ordering: Always sorted so Top Team appears first.
+
+Timezone: Asia/Kolkata (IST) for “today” and “this month” (month starts on the 1st).
+
+Presence model: Daily status — Present or Absent (today only). Reset to Absent at midnight IST.
+
+Announcements: Visual only (no audio).
+
+Daily submissions: Hard reset at midnight IST.
+
+High-Level Features
+TV Leaderboard View (fullscreen, static)
+Top bar tiles:
+
+🥇 Top Agent (by points) — month-to-date (MTD)
+
+🏆 Top Team (by activations) — MTD
+
+🔢 Total Submissions (today) — IST day
+
+🔢 Total Activations (MTD)
+
+Team Cards (grid of ≤4, sorted so top team is first):
+
+Team fields: Team Name, TL picture, Team Target (activations), Total Activations (MTD).
+
+Agent list: sorted descending by activations (MTD).
+
+Agent row: Avatar, Name, Daily Submissions (today), Activations (MTD), Presence dot (Present=green, Absent=grey), Points as pointsMTD / targetPoints, and a progress bar toward targetPoints.
+
+Real-time (Socket.IO)
+TL updates to presence, activations, submissions, points reorder agents and teams live—no reload.
+
+Namespace: /telestation; Rooms: tv, team:{teamId}.
+
+Server emits:
+
+presence:update → { agentId, present:boolean, dateISO }
+
+agent:update → { agentId, activationsMTD, submissionsToday, pointsMTD, targetPoints }
+
+team:update → { teamId, totalActivationsMTD, targetActivations }
+
+leaderboard:refresh → triggers resorting (top team first)
+
+announcement:new → { message, severity:'info'|'danger', ttl }
+
+Client emits (dashboards):
+
+agent:stats:update { agentId, activationsDelta, submissionsDelta, pointsDelta }
+
+presence:set { agentId, present:boolean }
+
+announcement:ack { announcementId }
+
+Roles & Permissions
+Admin
+Create TLs
+
+Set Team Targets (activations)
+
+Push announcements (info/danger) → TV ticker/banner (visual only)
+
+View performance (top agent/team, totals, charts)
+
+Team Leader (TL)
+Create Agents (name, profile pic, targetPoints)
+
+Update agent activations, daily submissions, points, and presence (Present/Absent today)
+
+Agent (User)
+View-only TV leaderboard (public).
+
+Ranking & Sorting
+Agent Rank (Top Agent & per-team order):
+
+pointsMTD (desc)
+
+activationsMTD (desc)
+
+submissionsToday (desc)
+
+name (asc)
+
+Team Rank (TV card order & Top Team):
+
+totalActivationsMTD (desc)
+
+sum(pointsMTD) (desc)
+
+name (asc)
+
+Team cards always sorted by Team Rank so Top Team card is first.
+
+Data Model (Mongoose)
+User { _id, role:'ADMIN'|'TL'|'AGENT', name, email(unique), passwordHash, avatarUrl, teamId?, isActive }
+
+Team { _id, name(unique), tlId, targetActivations, totalActivationsMTD, agents:[userId] }
+
+AgentProfile { _id(userId), teamId, targetPoints, pointsMTD, activationsMTD, submissionsToday, presenceToday:{ present:boolean, dateISO } }
+
+Announcement { _id, message, severity:'info'|'danger', expiresAt, active }
+
+API (REST, JSON) — /api/v1
+Public: TV read endpoints.
+Protected: JWT + RBAC for all other routes.
+
+Auth
+
+POST /auth/login
+
+POST /auth/logout
+
+GET /auth/me
+
+Admin
+
+POST /admin/tl → create TL
+
+PATCH /admin/team/:id/target → set team target (activations)
+
+GET /admin/performance
+
+POST /admin/announcement → emits announcement:new
+
+TL
+
+POST /tl/agent → create agent
+
+PATCH /tl/agent/:id/stats → update activations, submissions, points
+
+PATCH /tl/agent/:id/presence → set Present/Absent for today
+
+Leaderboard (public)
+
+GET /leaderboard/summary → { topAgent, topTeam, totals }
+
+GET /leaderboard/teams → pre-sorted (top team first)
+
+Frontend (React + JSX + Tailwind + MUI)
+Routes
+
+/login
+
+/tv — public fullscreen view, no scroll, top team first
+
+/admin
+
+/tl
+
+State (Redux Toolkit)
+
+auth
+
+leaderboard
+
+settings
+
+TV Components
+
+TVTopBar
+
+TeamGrid (sorted top team first)
+
+TeamCard
+
+AgentRow
+
+AnnouncementTicker
+
+Admin/TL
+
+MUI DataGrid
+
+Forms with validation
+
+Live updates via Socket.IO
+
+Styling
+
+Tailwind for layout, MUI for inputs
+
+No scroll on /tv, fits 1080p & 4K
+
+Backend Folder Structure
+pgsql
+Copy
+Edit
+server/
+  src/
+    config/
+    models/
+    controllers/
+    routes/
+    services/
+    middleware/
+    sockets/
+    utils/
+    app.js
+    server.js
+Frontend Folder Structure
+css
+Copy
+Edit
+client/
+  src/
+    app/
+    components/
+    features/
+    pages/
+    services/
+    styles/
+    utils/
+Non-Functional
+1k+ concurrent sockets
+
+Short TTL caching for summary
+
+High-contrast, TV-readable fonts
+
+Integration tests for RBAC & sorting logic
+
+Seed & Env
+Seed: 1 Admin, 2 TLs, 3–4 Teams, 8–12 Agents
+
+.env.example:
+
+MONGODB_URI=
+
+JWT_SECRET=
+
+CLIENT_URL=
+
+COOKIE_SECURE=false
+
+SOCKET_PATH=/socket.io
+
+TZ=Asia/Kolkata
+
+Acceptance Criteria
+/tv shows top bar + ≤4 team cards with top team first.
+
+TL updates reorder agents & teams in <1s.
+
+Progress bars & presence indicators match targets & daily status.
+
+Announcements show instantly (visual).
+
+RBAC strictly enforced.
+
+Daily resets at midnight IST for submissions & presence.
+
+Project Name: Telestation
